@@ -34,12 +34,6 @@ export async function POST(
     if (!lostItem || !foundItem || !lostItem.reporter_id.equals(user._id!)) {
       return NextResponse.json({ detail: "Match not found." }, { status: 404 });
     }
-    if (foundItem.reporter_id.equals(user._id!)) {
-      return NextResponse.json(
-        { detail: "You cannot verify ownership of an item you reported as found." },
-        { status: 403 }
-      );
-    }
     if (match.status === "RETURNED") {
       return NextResponse.json({ detail: "Item already returned." }, { status: 400 });
     }

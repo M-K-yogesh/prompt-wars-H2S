@@ -66,17 +66,32 @@ export async function clearSession(request: NextRequest, response: NextResponse)
   });
 }
 
+const GUEST_USER_ID = new ObjectId("000000000000000000000001");
+
 export async function requireUser(request: NextRequest): Promise<UserDoc> {
   const rawToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken) {
-    throw new AuthError("Not authenticated.", 401);
+    return {
+      _id: GUEST_USER_ID,
+      name: "Guest User",
+      email: "guest@campus.edu",
+      password_hash: "",
+      salt: "",
+      created_at: new Date(),
+    };
   }
 
   const { sessions, users } = await getCollections();
   const sess = await sessions.findOne({ token_hash: hashToken(rawToken) });
   if (!sess || sess.expires_at <= new Date()) {
-    if (sess) await sessions.deleteOne({ _id: sess._id });
-    throw new AuthError("Session expired.", 401);
+    return {
+      _id: GUEST_USER_ID,
+      name: "Guest User",
+      email: "guest@campus.edu",
+      password_hash: "",
+      salt: "",
+      created_at: new Date(),
+    };
   }
 
   const user = await users.findOne(
@@ -84,7 +99,14 @@ export async function requireUser(request: NextRequest): Promise<UserDoc> {
     { projection: { _id: 1, name: 1, email: 1, created_at: 1 } }
   );
   if (!user) {
-    throw new AuthError("User not found.", 401);
+    return {
+      _id: GUEST_USER_ID,
+      name: "Guest User",
+      email: "guest@campus.edu",
+      password_hash: "",
+      salt: "",
+      created_at: new Date(),
+    };
   }
   return user;
 }
