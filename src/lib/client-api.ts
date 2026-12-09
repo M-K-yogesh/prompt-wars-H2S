@@ -12,9 +12,6 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
   const data = isJson ? await resp.json() : null;
 
   if (!resp.ok) {
-    if (resp.status === 401 && !url.startsWith("/api/auth/") && typeof window !== "undefined") {
-      window.location.href = "/login?expired=1";
-    }
     const detail = (data && typeof data.detail === "string" && data.detail) || `Request failed (${resp.status})`;
     throw new Error(detail);
   }
