@@ -121,7 +121,19 @@ gcloud run deploy findit \
 
 ---
 
-## 6. Assumptions & Limitations
+## 6. UI & Accessibility
+
+- **Ocean Teal & Warm Amber Theme:** Built with CSS variables in [app/static/styles.css](app/static/styles.css) and modular vanilla ES modules (`app/static/js/{api.js, state.js, render.js, app.js}`).
+- **Screens:**
+  - **Dashboard:** Hero band with derived initials avatar, 4 live KPI cards (`Active Reports`, `Matches Found`, `Ready for Handover`, `Items Reunited`), 2-column grid with `My Active Reports` (5-step `REPORTED -> MATCHED -> VERIFYING -> VERIFIED -> RETURNED` stepper) and `Recent Alerts` sidebar.
+  - **My Matches:** Ranked match cards with 5-factor `role="progressbar"` breakdown bars and debounced filtering.
+  - **Report Lost / Report Found:** Client-side MIME/size validation + image preview (`loading="lazy"`, explicit dimensions) and inline `aria-describedby` error messages.
+  - **Verification & Notifications:** Server-driven Q&A (3-attempt limit) and live unread alerts badge.
+- **Accessibility:** Skip link, `<button>` navigation with `aria-current="page"`, focus moved to section `<h1>` (`tabindex="-1"`) on view switch, `aria-live` status/error banners, WCAG AA contrast, 44x44px touch targets, and `prefers-reduced-motion` support.
+
+---
+
+## 7. Assumptions & Limitations
 
 - **Optional Photos:** Images are optional on both lost and found reports so users without a photo can still participate; when provided, Gemini Vision enhances attribute extraction.
 - **Location Matching:** Uses free-text zone/building token matching plus optional `"lat,lng"` Haversine distance rather than requiring an external geocoding API.
@@ -130,6 +142,6 @@ gcloud run deploy findit \
 
 ---
 
-## 7. Live Demo URL
+## 8. Live Demo URL
 
 - **Live Demo URL:** *Pending deployment — run the Cloud Run deploy command in Section 4 to generate your public `https://<service>-<hash>.a.run.app` URL.*

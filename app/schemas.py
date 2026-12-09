@@ -222,3 +222,22 @@ class HealthOut(BaseModel):
     database: str
     ai_mode: str
     gemini_model: str
+
+
+class DashboardKpisOut(BaseModel):
+    """KPI summary counts for a user's dashboard."""
+
+    active_reports: int
+    matches_found: int
+    ready_for_handover: int
+    items_reunited: int
+
+
+class DashboardOut(BaseModel):
+    """Aggregated dashboard payload for a user contact."""
+
+    contact: str
+    kpis: DashboardKpisOut
+    reports: list[ItemPublic]
+    notifications: list[NotificationOut]
+    unread_count: int

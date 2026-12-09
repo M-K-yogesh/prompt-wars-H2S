@@ -9,8 +9,16 @@ from sqlalchemy.orm import Session
 
 from app.agents.coordinator import CoordinatorAgent
 from app.db import get_db
-from app.models import Item, ItemType
-from app.schemas import ItemPublic, ItemReportInput, MatchOut, ReportResponse
+from app.models import Item, ItemType, Match, Notification, WorkflowStatus
+from app.schemas import (
+    DashboardKpisOut,
+    DashboardOut,
+    ItemPublic,
+    ItemReportInput,
+    MatchOut,
+    NotificationOut,
+    ReportResponse,
+)
 from app.services.image_service import resolve_stored_image, validate_and_save_upload
 
 router = APIRouter(prefix="/api", tags=["items"])
@@ -210,3 +218,63 @@ def get_item_image(item_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image file unavailable.")
     path, mime_type = resolved
     return FileResponse(path, media_type=mime_type)
+
+
+@router.get("/dashboard", response_model=DashboardOut)
+def get_dashboard(
+    contact: str = Query(..., min_length=1, max_length=150),
+    db: Session = Depends(get_db),
+) -> DashboardOut:
+    """Return KPI counts, user's reports, and recent notifications for a contact."""
+    cleaned = contact.strip()
+    user_items = (
+        db.execute(
+            select(Item)
+            .where(Item.reporter_contact == cleaned)
+            .order_by(Item.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    item_ids = [i.id for i in user_items]
+
+    matches: list[Match] = []
+    if item_ids:
+        matches = (
+            db.execute(
+                select(Match).where(
+                    or_(Match.lost_id.in_(item_ids), Match.found_id.in_(item_ids))
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    notifications = (
+        db.execute(
+            select(Notification)
+            .where(Notification.user_contact == cleaned)
+            .order_by(Notification.created_at.desc(), Notification.id.desc())
+            .limit(10)
+        )
+        .scalars()
+        .all()
+    )
+    unread_count = sum(1 for n in notifications if not n.read)
+
+    kpis = DashboardKpisOut(
+        active_reports=sum(1 for i in user_items if i.status != WorkflowStatus.RETURNED.value),
+        matches_found=len(matches),
+        ready_for_handover=sum(
+            1 for m in matches if m.status == WorkflowStatus.VERIFIED.value
+        ),
+        items_reunited=sum(1 for i in user_items if i.status == WorkflowStatus.RETURNED.value),
+    )
+
+    return DashboardOut(
+        contact=cleaned,
+        kpis=kpis,
+        reports=[ItemPublic.from_orm_item(i) for i in user_items],
+        notifications=[NotificationOut.model_validate(n) for n in notifications],
+        unread_count=unread_count,
+    )

@@ -153,11 +153,18 @@ def test_spa_served_and_item_filters(client):
     assert home.status_code == 200
     assert "FindIt" in home.text
     assert 'href="#main-content"' in home.text
+    csp = home.headers.get("content-security-policy", "")
+    assert "default-src 'self'" in csp
+    assert "script-src 'self'" in csp
 
-    css = client.get("/static/styles.css")
-    js = client.get("/static/app.js")
-    assert css.status_code == 200
-    assert js.status_code == 200
+    for asset in (
+        "/static/styles.css",
+        "/static/js/api.js",
+        "/static/js/state.js",
+        "/static/js/render.js",
+        "/static/js/app.js",
+    ):
+        assert client.get(asset).status_code == 200
 
     client.post(
         "/api/lost",
@@ -174,4 +181,46 @@ def test_spa_served_and_item_filters(client):
     assert filtered.status_code == 200
     assert len(filtered.json()) == 1
     assert filtered.json()[0]["title"] == "Blue HydroFlask Bottle"
+
+
+def test_dashboard_endpoint_kpis_and_no_hidden_details(client):
+    client.post(
+        "/api/lost",
+        data={
+            "title": "Silver MacBook Charger",
+            "description": "Lost Apple USB-C laptop charger near library",
+            "location": "Main Library",
+            "event_time": "2026-12-06T09:00:00Z",
+            "reporter_name": "Sam",
+            "reporter_contact": "sam@campus.edu",
+            "category": "electronics",
+        },
+    )
+    client.post(
+        "/api/found",
+        data={
+            "title": "Apple USB-C Charger",
+            "description": "Found white Apple MacBook charger at Main Library",
+            "location": "Main Library",
+            "event_time": "2026-12-06T10:00:00Z",
+            "reporter_name": "Lee",
+            "reporter_contact": "lee@campus.edu",
+            "category": "electronics",
+            "hidden_details": "initials: S.K. written on plug",
+        },
+    )
+
+    dash_owner = client.get("/api/dashboard", params={"contact": "sam@campus.edu"})
+    assert dash_owner.status_code == 200
+    data = dash_owner.json()
+    assert data["kpis"]["active_reports"] == 1
+    assert data["kpis"]["matches_found"] == 1
+    assert data["kpis"]["ready_for_handover"] == 0
+    assert data["kpis"]["items_reunited"] == 0
+    assert data["unread_count"] >= 1
+    assert all("hidden_details" not in r for r in data["reports"])
+
+    dash_finder = client.get("/api/dashboard", params={"contact": "lee@campus.edu"})
+    assert dash_finder.status_code == 200
+    assert all("hidden_details" not in r for r in dash_finder.json()["reports"])
 
