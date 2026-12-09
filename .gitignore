@@ -1,28 +1,12 @@
-# Python / virtualenvs
-__pycache__/
-*.py[cod]
-*$py.class
-.venv/
-venv/
-env/
-
-# Environment & secrets
+node_modules/
+.next/
+out/
 .env
 .env.local
-
-# Database & local uploads
-*.db
-*.sqlite
-*.sqlite3
-uploads/
-
-# Testing & caches
-.pytest_cache/
-.coverage
-htmlcov/
-
-# OS / IDE
+.env.*.local
+*.tsbuildinfo
+next-env.d.ts
+coverage/
+.vercel/
 .DS_Store
 Thumbs.db
-.vscode/
-.idea/
