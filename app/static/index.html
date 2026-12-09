@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FindIt — AI Lost &amp; Found Platform</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">FI</span>
+        <div>
+          <h1 class="brand-title">FindIt</h1>
+          <p class="brand-subtitle">AI-Powered Campus &amp; Event Lost &amp; Found</p>
+        </div>
+      </div>
+
+      <div class="header-meta">
+        <label for="active-contact" class="sr-only">Your contact email or handle</label>
+        <input
+          id="active-contact"
+          type="text"
+          class="contact-pill-input"
+          placeholder="Your contact (e.g. alex@campus.edu)"
+          autocomplete="email"
+        />
+        <span id="ai-mode-badge" class="status-pill" aria-live="polite">Checking system…</span>
+      </div>
+    </div>
+
+    <nav class="primary-nav" aria-label="Primary navigation">
+      <div class="container nav-list">
+        <button type="button" class="nav-btn is-active" data-section="report-lost" aria-current="page">
+          Report Lost
+        </button>
+        <button type="button" class="nav-btn" data-section="report-found">
+          Report Found
+        </button>
+        <button type="button" class="nav-btn" data-section="my-matches">
+          My Matches
+        </button>
+        <button type="button" class="nav-btn" data-section="verification">
+          Verification
+        </button>
+        <button type="button" class="nav-btn" data-section="notifications">
+          Notifications <span id="notif-badge" class="badge" hidden>0</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main-content" class="container main-layout" tabindex="-1">
+    <!-- Accessible live regions for async feedback -->
+    <div id="status-banner" class="banner banner-info" role="status" aria-live="polite" hidden></div>
+    <div id="error-banner" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
+
+    <!-- 1. REPORT LOST -->
+    <section id="section-report-lost" class="card view-section" aria-labelledby="heading-report-lost">
+      <h2 id="heading-report-lost">Report a Lost Item</h2>
+      <p class="section-intro">
+        Describe what you lost and where. Our Intake and Matching agents will automatically scan found items for potential matches.
+      </p>
+
+      <form id="form-lost" class="report-form" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="lost-title">Item title <span aria-hidden="true">*</span></label>
+            <input id="lost-title" name="title" type="text" required minlength="2" maxlength="150"
+              placeholder="e.g. Black Sony WH-1000XM5 Headphones" />
+          </div>
+
+          <div class="field">
+            <label for="lost-category">Category (optional — AI auto-detects)</label>
+            <select id="lost-category" name="category">
+              <option value="">Auto-detect</option>
+              <option value="electronics">Electronics</option>
+              <option value="wallet">Wallet / Purse</option>
+              <option value="keys">Keys</option>
+              <option value="bag">Bag / Backpack</option>
+              <option value="clothing">Clothing</option>
+              <option value="accessories">Accessories</option>
+              <option value="documents">Documents / Books</option>
+              <option value="bottle">Bottle / Flask</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div class="field field-full">
+            <label for="lost-description">Detailed description <span aria-hidden="true">*</span></label>
+            <textarea id="lost-description" name="description" rows="3" required minlength="5" maxlength="2000"
+              placeholder="Color, brand, scratches, stickers, case details…"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="lost-location">Last seen location <span aria-hidden="true">*</span></label>
+            <input id="lost-location" name="location" type="text" required minlength="2" maxlength="200"
+              placeholder="e.g. Main Library 2nd Floor" />
+          </div>
+
+          <div class="field">
+            <label for="lost-time">Approximate date &amp; time lost <span aria-hidden="true">*</span></label>
+            <input id="lost-time" name="event_time" type="datetime-local" required />
+          </div>
+
+          <div class="field">
+            <label for="lost-name">Your name <span aria-hidden="true">*</span></label>
+            <input id="lost-name" name="reporter_name" type="text" required minlength="2" maxlength="100"
+              placeholder="e.g. Jordan Lee" />
+          </div>
+
+          <div class="field">
+            <label for="lost-contact">Your contact (email or phone) <span aria-hidden="true">*</span></label>
+            <input id="lost-contact" name="reporter_contact" type="text" required minlength="3" maxlength="150"
+              placeholder="e.g. jordan@campus.edu" />
+          </div>
+
+          <div class="field field-full">
+            <label for="lost-image">Reference photo (optional, JPEG/PNG/WebP, max 3 MB)</label>
+            <input id="lost-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="btn-submit-lost">
+            Submit Lost Report &amp; Find Matches
+          </button>
+        </div>
+      </form>
+
+      <div id="lost-result" class="result-panel" hidden></div>
+    </section>
+
+    <!-- 2. REPORT FOUND -->
+    <section id="section-report-found" class="card view-section" aria-labelledby="heading-report-found" hidden>
+      <h2 id="heading-report-found">Report a Found Item</h2>
+      <p class="section-intro">
+        Upload a photo and include private <strong>hidden details</strong> (such as contents, sticker, or serial digits) that only the real owner will know. Hidden details are never shown publicly.
+      </p>
+
+      <form id="form-found" class="report-form" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="found-title">Item title <span aria-hidden="true">*</span></label>
+            <input id="found-title" name="title" type="text" required minlength="2" maxlength="150"
+              placeholder="e.g. Brown Leather Wallet" />
+          </div>
+
+          <div class="field">
+            <label for="found-category">Category (optional — AI auto-detects)</label>
+            <select id="found-category" name="category">
+              <option value="">Auto-detect</option>
+              <option value="electronics">Electronics</option>
+              <option value="wallet">Wallet / Purse</option>
+              <option value="keys">Keys</option>
+              <option value="bag">Bag / Backpack</option>
+              <option value="clothing">Clothing</option>
+              <option value="accessories">Accessories</option>
+              <option value="documents">Documents / Books</option>
+              <option value="bottle">Bottle / Flask</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div class="field field-full">
+            <label for="found-description">Public description <span aria-hidden="true">*</span></label>
+            <textarea id="found-description" name="description" rows="3" required minlength="5" maxlength="2000"
+              placeholder="General appearance without giving away private verification clues…"></textarea>
+          </div>
+
+          <div class="field field-full">
+            <label for="found-hidden">Private hidden details for ownership verification <span aria-hidden="true">*</span></label>
+            <textarea id="found-hidden" name="hidden_details" rows="2" required minlength="3" maxlength="1000"
+              aria-describedby="found-hidden-help"
+              placeholder="e.g. ID card name: Maya Patel; sticker: gold star; last 4 digits: 4829"></textarea>
+            <small id="found-hidden-help" class="field-hint">
+              Kept strictly confidential. Used only by VerificationAgent to quiz claimants.
+            </small>
+          </div>
+
+          <div class="field">
+            <label for="found-location">Location found <span aria-hidden="true">*</span></label>
+            <input id="found-location" name="location" type="text" required minlength="2" maxlength="200"
+              placeholder="e.g. Student Union Front Desk" />
+          </div>
+
+          <div class="field">
+            <label for="found-time">Date &amp; time found <span aria-hidden="true">*</span></label>
+            <input id="found-time" name="event_time" type="datetime-local" required />
+          </div>
+
+          <div class="field">
+            <label for="found-name">Finder name <span aria-hidden="true">*</span></label>
+            <input id="found-name" name="reporter_name" type="text" required minlength="2" maxlength="100"
+              placeholder="e.g. Alex Rivera" />
+          </div>
+
+          <div class="field">
+            <label for="found-contact">Finder contact <span aria-hidden="true">*</span></label>
+            <input id="found-contact" name="reporter_contact" type="text" required minlength="3" maxlength="150"
+              placeholder="e.g. alex@campus.edu" />
+          </div>
+
+          <div class="field field-full">
+            <label for="found-image">Item photo (optional, JPEG/PNG/WebP, max 3 MB)</label>
+            <input id="found-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="btn-submit-found">
+            Submit Found Report
+          </button>
+        </div>
+      </form>
+
+      <div id="found-result" class="result-panel" hidden></div>
+    </section>
+
+    <!-- 3. MY MATCHES -->
+    <section id="section-my-matches" class="card view-section" aria-labelledby="heading-my-matches" hidden>
+      <h2 id="heading-my-matches">My Lost Reports &amp; Matches</h2>
+      <p class="section-intro">
+        Look up your lost reports by contact or Lost Item ID to inspect AI match scores, factor breakdowns, and start ownership verification.
+      </p>
+
+      <form id="form-lookup-matches" class="inline-search" novalidate>
+        <div class="field">
+          <label for="matches-contact">Reporter contact</label>
+          <input id="matches-contact" type="text" placeholder="e.g. jordan@campus.edu" />
+        </div>
+        <div class="field">
+          <label for="matches-lost-id">Or Lost Item ID</label>
+          <input id="matches-lost-id" type="number" min="1" placeholder="e.g. 1" />
+        </div>
+        <div class="inline-actions">
+          <button type="submit" class="btn btn-primary">Search Matches</button>
+          <button type="button" id="btn-load-all-lost" class="btn btn-secondary">Show Recent Lost Reports</button>
+        </div>
+      </form>
+
+      <div id="lost-items-list" class="stack-list" aria-live="polite"></div>
+      <div id="matches-container" class="stack-list" aria-live="polite"></div>
+    </section>
+
+    <!-- 4. VERIFICATION -->
+    <section id="section-verification" class="card view-section" aria-labelledby="heading-verification" hidden>
+      <h2 id="heading-verification">Ownership Verification &amp; Handover</h2>
+      <p class="section-intro">
+        Answer the confidential ownership questions generated from the finder's hidden details. You have up to 3 attempts per match.
+      </p>
+
+      <form id="form-start-verify" class="inline-search" novalidate>
+        <div class="field">
+          <label for="verify-match-id">Match ID</label>
+          <input id="verify-match-id" type="number" min="1" required placeholder="Enter Match ID" />
+        </div>
+        <div class="inline-actions">
+          <button type="submit" class="btn btn-primary">Load Verification Questions</button>
+        </div>
+      </form>
+
+      <div id="verification-panel" class="stack-list" aria-live="polite"></div>
+    </section>
+
+    <!-- 5. NOTIFICATIONS -->
+    <section id="section-notifications" class="card view-section" aria-labelledby="heading-notifications" hidden>
+      <h2 id="heading-notifications">Notifications</h2>
+      <p class="section-intro">
+        Track alerts for potential matches, verification outcomes, and handover confirmations.
+      </p>
+
+      <form id="form-notifications" class="inline-search" novalidate>
+        <div class="field">
+          <label for="notif-contact">Contact email or handle</label>
+          <input id="notif-contact" type="text" required placeholder="e.g. jordan@campus.edu" />
+        </div>
+        <div class="inline-actions">
+          <button type="submit" class="btn btn-primary">Load Notifications</button>
+        </div>
+      </form>
+
+      <div id="notifications-list" class="stack-list" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>FindIt Multi-Agent Lost &amp; Found Platform &bull; Intake &rarr; Match &rarr; Verify &rarr; Notify &rarr; Handover</p>
+    </div>
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
