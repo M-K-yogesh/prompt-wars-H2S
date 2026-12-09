@@ -20,7 +20,7 @@
         </div>
       </div>
 
-      <nav class="primary-nav" aria-label="Primary navigation">
+      <nav id="primary-nav" class="primary-nav" aria-label="Primary navigation" hidden>
         <button type="button" class="nav-btn is-active" data-section="dashboard" aria-current="page">
           Dashboard
         </button>
@@ -43,7 +43,7 @@
 
       <div class="header-user">
         <span id="ai-mode-badge" class="status-pill" aria-live="polite">Checking…</span>
-        <button type="button" id="btn-switch-user" class="btn-link" hidden>Switch user</button>
+        <button type="button" id="btn-logout" class="btn-link" hidden>Log out</button>
       </div>
     </div>
   </header>
@@ -53,32 +53,76 @@
     <div id="status-banner" class="banner banner-info" role="status" aria-live="polite" hidden></div>
     <div id="error-banner" class="banner banner-error" role="alert" aria-live="assertive" hidden></div>
 
-    <!-- Identity Gate (shown on first load when no contact is saved) -->
-    <section id="identity-gate" class="card identity-card" aria-labelledby="heading-identity" hidden>
-      <h1 id="heading-identity" tabindex="-1">Continue with your email</h1>
-      <p class="section-intro">
-        Enter your campus email or contact handle to view your reports, matches, and alerts. No password required.
-      </p>
-      <form id="form-identity" class="inline-search" novalidate>
-        <div class="field">
-          <label for="identity-email">Email or contact handle <span aria-hidden="true">*</span></label>
-          <input
-            id="identity-email"
-            type="text"
-            required
-            minlength="3"
-            maxlength="150"
-            autocomplete="email"
-            placeholder="e.g. jordan@campus.edu"
-            aria-required="true"
-            aria-describedby="identity-error"
-          />
-          <span id="identity-error" class="field-error" role="alert" hidden></span>
+    <!-- Auth View (shown when unauthenticated) -->
+    <section id="auth-view" class="auth-shell" aria-labelledby="heading-auth" hidden>
+      <div class="auth-card">
+        <div class="auth-benefits" aria-hidden="true">
+          <div class="brand">
+            <span class="brand-mark">FI</span>
+            <div>
+              <span class="brand-title">FindIt</span>
+              <span class="brand-subtitle auth-tagline">Campus Recovery Hub</span>
+            </div>
+          </div>
+          <ul class="benefit-list">
+            <li>AI-matched in seconds</li>
+            <li>Ownership verified securely</li>
+            <li>Alerts when it's found</li>
+          </ul>
         </div>
-        <div class="inline-actions">
-          <button type="submit" class="btn btn-primary">Continue</button>
+
+        <div class="auth-form-pane">
+          <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button type="button" id="tab-login" class="auth-tab is-active" role="tab" aria-selected="true">
+              Log in
+            </button>
+            <button type="button" id="tab-register" class="auth-tab" role="tab" aria-selected="false">
+              Create account
+            </button>
+          </div>
+
+          <h1 id="heading-auth" tabindex="-1">Log in to FindIt</h1>
+          <p class="section-intro">Campus Recovery Hub — sign in to manage your reports and matches.</p>
+
+          <div id="auth-error-summary" class="banner banner-error" role="alert" aria-live="assertive" tabindex="-1" hidden></div>
+
+          <form id="form-auth" class="stack-list" novalidate>
+            <div id="auth-name-field" class="field" hidden>
+              <label for="auth-name">Full name <span aria-hidden="true">*</span></label>
+              <input id="auth-name" type="text" maxlength="60" autocomplete="name"
+                placeholder="e.g. Jordan Lee" aria-describedby="auth-name-error" />
+              <span id="auth-name-error" class="field-error" role="alert" hidden></span>
+            </div>
+
+            <div class="field">
+              <label for="auth-email">Email <span aria-hidden="true">*</span></label>
+              <input id="auth-email" type="email" required aria-required="true" maxlength="150"
+                autocomplete="username" placeholder="you@campus.edu" aria-describedby="auth-email-error" />
+              <span id="auth-email-error" class="field-error" role="alert" hidden></span>
+            </div>
+
+            <div class="field">
+              <label for="auth-password">Password <span aria-hidden="true">*</span></label>
+              <div class="password-wrap">
+                <input id="auth-password" type="password" required aria-required="true"
+                  minlength="8" maxlength="128" autocomplete="current-password"
+                  placeholder="Enter your password" aria-describedby="auth-pw-hint auth-password-error" />
+                <button type="button" id="btn-toggle-pw" class="btn btn-secondary btn-toggle-pw"
+                  aria-pressed="false" aria-label="Show password">
+                  Show
+                </button>
+              </div>
+              <small id="auth-pw-hint" class="field-hint">Minimum 8 characters (max 128).</small>
+              <span id="auth-password-error" class="field-error" role="alert" hidden></span>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" id="btn-auth-submit" class="btn btn-primary">Log in</button>
+              <button type="button" id="btn-demo-login" class="btn btn-secondary">Try demo account</button>
+            </div>
+          </form>
         </div>
-      </form>
+      </div>
     </section>
 
     <!-- 1. DASHBOARD -->
@@ -220,22 +264,6 @@
             <span id="lost-time-error" class="field-error" role="alert" hidden></span>
           </div>
 
-          <div class="field">
-            <label for="lost-name">Your name <span aria-hidden="true">*</span></label>
-            <input id="lost-name" name="reporter_name" type="text" required aria-required="true"
-              minlength="2" maxlength="100" placeholder="e.g. Jordan Lee"
-              aria-describedby="lost-name-error" />
-            <span id="lost-name-error" class="field-error" role="alert" hidden></span>
-          </div>
-
-          <div class="field">
-            <label for="lost-contact">Your contact <span aria-hidden="true">*</span></label>
-            <input id="lost-contact" name="reporter_contact" type="text" required aria-required="true"
-              minlength="3" maxlength="150" placeholder="e.g. jordan@campus.edu"
-              aria-describedby="lost-contact-error" />
-            <span id="lost-contact-error" class="field-error" role="alert" hidden></span>
-          </div>
-
           <div class="field field-full">
             <label for="lost-image">Photo (optional, JPEG/PNG/WebP, max 3 MB)</label>
             <input id="lost-image" name="image" type="file" accept="image/jpeg,image/png,image/webp"
@@ -322,22 +350,6 @@
             <input id="found-time" name="event_time" type="datetime-local" required aria-required="true"
               aria-describedby="found-time-error" />
             <span id="found-time-error" class="field-error" role="alert" hidden></span>
-          </div>
-
-          <div class="field">
-            <label for="found-name">Finder name <span aria-hidden="true">*</span></label>
-            <input id="found-name" name="reporter_name" type="text" required aria-required="true"
-              minlength="2" maxlength="100" placeholder="e.g. Alex Rivera"
-              aria-describedby="found-name-error" />
-            <span id="found-name-error" class="field-error" role="alert" hidden></span>
-          </div>
-
-          <div class="field">
-            <label for="found-contact">Finder contact <span aria-hidden="true">*</span></label>
-            <input id="found-contact" name="reporter_contact" type="text" required aria-required="true"
-              minlength="3" maxlength="150" placeholder="e.g. alex@campus.edu"
-              aria-describedby="found-contact-error" />
-            <span id="found-contact-error" class="field-error" role="alert" hidden></span>
           </div>
 
           <div class="field field-full">

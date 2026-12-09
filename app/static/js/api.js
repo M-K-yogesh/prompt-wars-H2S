@@ -1,11 +1,28 @@
-/* api.js — all fetch calls and error handling */
+/* api.js — all fetch calls with CSRF header, credentials, and 401 handling */
 
-async function request(url, options = {}) {
-  const resp = await fetch(url, options);
+let onUnauthorizedHandler = null;
+
+export function setUnauthorizedHandler(fn) {
+  onUnauthorizedHandler = fn;
+}
+
+export async function request(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set("X-Requested-With", "FindIt");
+
+  const resp = await fetch(url, {
+    ...options,
+    headers,
+    credentials: "same-origin",
+  });
+
   const contentType = resp.headers.get("content-type") || "";
   const data = contentType.includes("application/json") ? await resp.json() : null;
 
   if (!resp.ok) {
+    if (resp.status === 401 && onUnauthorizedHandler && !url.startsWith("/api/auth/")) {
+      onUnauthorizedHandler();
+    }
     let message = `Request failed (${resp.status})`;
     if (data && data.detail) {
       if (typeof data.detail === "string") {
@@ -25,8 +42,8 @@ export function fetchHealth() {
   return request("/health");
 }
 
-export function fetchDashboard(contact) {
-  return request(`/api/dashboard?contact=${encodeURIComponent(contact)}`);
+export function fetchDashboard() {
+  return request("/api/dashboard");
 }
 
 export function submitLostReport(formData) {
@@ -57,8 +74,8 @@ export function confirmHandover(matchId) {
   return request(`/api/matches/${encodeURIComponent(matchId)}/handover`, { method: "POST" });
 }
 
-export function fetchNotifications(contact) {
-  return request(`/api/notifications?contact=${encodeURIComponent(contact)}`);
+export function fetchNotifications() {
+  return request("/api/notifications");
 }
 
 export function markNotificationRead(notificationId) {

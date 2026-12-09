@@ -241,3 +241,55 @@ class DashboardOut(BaseModel):
     reports: list[ItemPublic]
     notifications: list[NotificationOut]
     unread_count: int
+
+
+_EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class RegisterIn(BaseModel):
+    """Validated user registration payload."""
+
+    name: str = Field(..., min_length=1, max_length=60)
+    email: str = Field(..., min_length=3, max_length=150)
+    password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def clean_name(cls, v: str) -> str:
+        cleaned = sanitize_text(str(v))
+        if not cleaned:
+            raise ValueError("Name cannot be blank")
+        return cleaned
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def clean_email(cls, v: str) -> str:
+        cleaned = sanitize_text(str(v)).lower()
+        if not _EMAIL_REGEX.match(cleaned):
+            raise ValueError("Enter a valid email address")
+        return cleaned
+
+
+class LoginIn(BaseModel):
+    """Validated user login payload."""
+
+    email: str = Field(..., min_length=3, max_length=150)
+    password: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, v: str) -> str:
+        cleaned = sanitize_text(str(v)).lower()
+        if not _EMAIL_REGEX.match(cleaned):
+            raise ValueError("Enter a valid email address")
+        return cleaned
+
+
+class UserOut(BaseModel):
+    """Public user profile returned by auth endpoints."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    email: str

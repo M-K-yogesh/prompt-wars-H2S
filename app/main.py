@@ -8,11 +8,11 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from app.config import get_settings
 from app.db import init_db
-from app.routers import health, items, matches, notifications
+from app.routers import auth, health, items, matches, notifications
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -38,6 +38,22 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class CSRFHeaderMiddleware(BaseHTTPMiddleware):
+    """Require X-Requested-With: FindIt on all state-changing /api/* requests."""
+
+    async def dispatch(self, request: Request, call_next) -> Response:
+        if (
+            request.method in {"POST", "PUT", "DELETE", "PATCH"}
+            and request.url.path.startswith("/api/")
+            and request.headers.get("x-requested-with") != "FindIt"
+        ):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "Missing or invalid X-Requested-With header."},
+            )
+        return await call_next(request)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings = get_settings()
@@ -57,15 +73,17 @@ def create_app() -> FastAPI:
     )
 
     application.add_middleware(SecurityHeadersMiddleware)
+    application.add_middleware(CSRFHeaderMiddleware)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-        allow_headers=["Content-Type", "Accept"],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept", "X-Requested-With"],
     )
 
     application.include_router(health.router)
+    application.include_router(auth.router)
     application.include_router(items.router)
     application.include_router(matches.router)
     application.include_router(notifications.router)

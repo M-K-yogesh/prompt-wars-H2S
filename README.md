@@ -133,7 +133,17 @@ gcloud run deploy findit \
 
 ---
 
-## 7. Assumptions & Limitations
+## 7. Authentication
+
+- **Approach:** Email + password registration/login using Python's standard-library `hashlib.scrypt` with random per-user 16-byte salts and `hmac.compare_digest` verification.
+- **Sessions & CSRF:** Server-side `sessions` table storing only SHA-256 hashes of `secrets.token_urlsafe(32)` tokens, delivered in an `HttpOnly`, `SameSite=Lax`, `Path=/`, 7-day cookie (`Secure` when `APP_ENV=production`). All state-changing `/api/*` requests require `X-Requested-With: FindIt`.
+- **Rate Limiting:** Maximum 5 failed login attempts per `email + IP` per 15 minutes (`HTTP 429` with `Retry-After`).
+- **Demo Account:** `Try demo account` logs in as `demo@campus.edu` (disable via `DEMO_LOGIN_ENABLED=false`).
+- **Assumptions & Future Work:** Email verification and password reset flows are omitted in this MVP and planned for future work.
+
+---
+
+## 8. Assumptions & Limitations
 
 - **Optional Photos:** Images are optional on both lost and found reports so users without a photo can still participate; when provided, Gemini Vision enhances attribute extraction.
 - **Location Matching:** Uses free-text zone/building token matching plus optional `"lat,lng"` Haversine distance rather than requiring an external geocoding API.
@@ -142,6 +152,6 @@ gcloud run deploy findit \
 
 ---
 
-## 8. Live Demo URL
+## 9. Live Demo URL
 
 - **Live Demo URL:** *Pending deployment — run the Cloud Run deploy command in Section 4 to generate your public `https://<service>-<hash>.a.run.app` URL.*

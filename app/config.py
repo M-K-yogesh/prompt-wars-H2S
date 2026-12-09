@@ -36,6 +36,9 @@ class Settings(BaseSettings):
 
     # Security / CORS
     cors_origins: str = "http://localhost:8080,http://127.0.0.1:8080"
+    demo_login_enabled: bool = True
+    session_cookie_name: str = "findit_session"
+    session_ttl_days: int = 7
 
     # Optional email notifications (feature-flagged off by default)
     enable_email_notifications: bool = False

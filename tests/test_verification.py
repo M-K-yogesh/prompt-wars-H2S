@@ -55,30 +55,29 @@ def test_verification_pass_and_fail_fallback():
     assert fail_res["confidence"] < 0.55
 
 
-def test_verification_attempt_limit_enforced_via_api(client):
-    lost_resp = client.post(
+def test_verification_attempt_limit_enforced_via_api(make_auth_client):
+    owner = make_auth_client("Maya", "maya@campus.edu", "MayaPass123!")
+    finder = make_auth_client("Alex", "alex@campus.edu", "AlexPass123!")
+
+    lost_resp = owner.post(
         "/api/lost",
         data={
             "title": "Brown Leather Wallet",
             "description": "Lost brown Fossil leather wallet near Student Union",
             "location": "Student Union",
             "event_time": "2026-12-02T12:00:00Z",
-            "reporter_name": "Maya",
-            "reporter_contact": "maya@campus.edu",
             "category": "wallet",
         },
     )
     assert lost_resp.status_code == 201
 
-    found_resp = client.post(
+    found_resp = finder.post(
         "/api/found",
         data={
             "title": "Brown Leather Wallet",
             "description": "Found brown Fossil leather wallet at Student Union desk",
             "location": "Student Union",
             "event_time": "2026-12-02T13:00:00Z",
-            "reporter_name": "Alex",
-            "reporter_contact": "alex@campus.edu",
             "category": "wallet",
             "hidden_details": "ID card: Maya Patel; sticker: silver moon; cash: 20",
         },
@@ -86,7 +85,7 @@ def test_verification_attempt_limit_enforced_via_api(client):
     assert found_resp.status_code == 201
     match_id = found_resp.json()["matches"][0]["id"]
 
-    start_resp = client.post(f"/api/matches/{match_id}/verify/start")
+    start_resp = owner.post(f"/api/matches/{match_id}/verify/start")
     assert start_resp.status_code == 200
     questions = start_resp.json()["questions"]
     assert 2 <= len(questions) <= 3
@@ -97,7 +96,7 @@ def test_verification_attempt_limit_enforced_via_api(client):
         "answers": [{"question_id": q["id"], "answer": "wrong answer 0000"} for q in questions]
     }
     for attempt_num in (1, 2, 3):
-        res = client.post(f"/api/matches/{match_id}/verify/answer", json=wrong_payload)
+        res = owner.post(f"/api/matches/{match_id}/verify/answer", json=wrong_payload)
         assert res.status_code == 200
         body = res.json()
         assert body["attempts"] == attempt_num
@@ -105,7 +104,7 @@ def test_verification_attempt_limit_enforced_via_api(client):
         assert body["result"] in ("not_verified", "locked")
 
     # 4th attempt must be rate-limited
-    blocked = client.post(f"/api/matches/{match_id}/verify/answer", json=wrong_payload)
+    blocked = owner.post(f"/api/matches/{match_id}/verify/answer", json=wrong_payload)
     assert blocked.status_code == 429
 
 

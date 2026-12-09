@@ -2,11 +2,14 @@
 
 import argparse
 from datetime import datetime, timedelta, timezone
+import os
+import secrets
 from sqlalchemy import func, select
 
 from app.agents.coordinator import CoordinatorAgent
 from app.db import SessionLocal, init_db
-from app.models import Item, ItemType, Match, Notification, Verification
+from app.models import Item, ItemType, Match, Notification, User, UserSession, Verification
+from app.services.auth_service import hash_password
 
 
 def seed_demo_data(reset: bool = False) -> None:
@@ -19,7 +22,20 @@ def seed_demo_data(reset: bool = False) -> None:
             db.query(Verification).delete()
             db.query(Match).delete()
             db.query(Item).delete()
+            db.query(UserSession).delete()
+            db.query(User).delete()
             db.commit()
+
+        # Ensure demo user exists
+        demo_email = "demo@campus.edu"
+        demo_user = db.execute(select(User).where(User.email == demo_email)).scalar_one_or_none()
+        if demo_user is None:
+            demo_pw = os.environ.get("DEMO_USER_PASSWORD") or secrets.token_urlsafe(12)
+            pw_hash, salt = hash_password(demo_pw)
+            demo_user = User(name="Demo Student", email=demo_email, password_hash=pw_hash, salt=salt)
+            db.add(demo_user)
+            db.commit()
+            print(f"Created demo user {demo_email} (password: {demo_pw})")
 
         existing_count = db.execute(select(func.count(Item.id))).scalar_one()
         if existing_count > 0:

@@ -48,17 +48,18 @@ def test_intake_caching_avoids_reanalyzing_unchanged_items(monkeypatch):
     assert attrs2 == attrs1
 
 
-def test_full_end_to_end_workflow_offline(client):
+def test_full_end_to_end_workflow_offline(make_auth_client):
+    owner = make_auth_client("Jordan", "jordan@campus.edu", "JordanPass123!")
+    finder = make_auth_client("Taylor", "taylor@campus.edu", "TaylorPass123!")
+
     # 1. Report lost item
-    lost_resp = client.post(
+    lost_resp = owner.post(
         "/api/lost",
         data={
             "title": "Black Sony Headphones",
             "description": "Lost black Sony WH-1000XM5 wireless headphones with a small scratch on the left earcup",
             "location": "Science Building 3rd Floor",
             "event_time": "2026-12-04T09:30:00Z",
-            "reporter_name": "Jordan",
-            "reporter_contact": "jordan@campus.edu",
         },
     )
     assert lost_resp.status_code == 201
@@ -68,15 +69,13 @@ def test_full_end_to_end_workflow_offline(client):
     assert lost_item["attributes"]["analysis_source"] == "fallback"
 
     # 2. Report matching found item with hidden_details
-    found_resp = client.post(
+    found_resp = finder.post(
         "/api/found",
         data={
             "title": "Sony Wireless Headphones",
             "description": "Found black Sony wireless headphones near Science Building study area",
             "location": "Science Building",
             "event_time": "2026-12-04T11:00:00Z",
-            "reporter_name": "Taylor",
-            "reporter_contact": "taylor@campus.edu",
             "hidden_details": "case sticker: space shuttle; charging cable: short orange USB-C",
         },
     )
@@ -89,27 +88,27 @@ def test_full_end_to_end_workflow_offline(client):
     match_id = found_payload["matches"][0]["id"]
 
     # Confirm hidden_details is never exposed on GET /api/items or GET /api/items/{id}
-    items_list = client.get("/api/items?type=found").json()
+    items_list = finder.get("/api/items?type=found").json()
     assert all("hidden_details" not in it for it in items_list)
-    single_item = client.get(f"/api/items/{found_item['id']}").json()
+    single_item = finder.get(f"/api/items/{found_item['id']}").json()
     assert "hidden_details" not in single_item
 
     # 3. Check matches endpoint and match notifications
-    matches_resp = client.get(f"/api/matches/{lost_item['id']}")
+    matches_resp = owner.get(f"/api/matches/{lost_item['id']}")
     assert matches_resp.status_code == 200
     assert len(matches_resp.json()) == 1
     assert matches_resp.json()[0]["score"] >= 50.0
 
-    notes_lost = client.get("/api/notifications", params={"contact": "jordan@campus.edu"}).json()
+    notes_lost = owner.get("/api/notifications").json()
     assert len(notes_lost) >= 1
     assert "Potential match found" in notes_lost[0]["message"]
 
     # 4. Cannot arrange handover before verification
-    early_handover = client.post(f"/api/matches/{match_id}/handover")
+    early_handover = owner.post(f"/api/matches/{match_id}/handover")
     assert early_handover.status_code == 400
 
     # 5. Start verification (only questions returned, no expected_answer)
-    start_resp = client.post(f"/api/matches/{match_id}/verify/start")
+    start_resp = owner.post(f"/api/matches/{match_id}/verify/start")
     assert start_resp.status_code == 200
     start_data = start_resp.json()
     assert start_data["status"] == "VERIFYING"
@@ -118,7 +117,7 @@ def test_full_end_to_end_workflow_offline(client):
     assert all("expected_answer" not in q for q in questions)
 
     # 6. Submit accurate ownership answers
-    answer_resp = client.post(
+    answer_resp = owner.post(
         f"/api/matches/{match_id}/verify/answer",
         json={
             "answers": [
@@ -134,7 +133,7 @@ def test_full_end_to_end_workflow_offline(client):
     assert ans_data["confidence"] >= 0.55
 
     # 7. Complete handover -> RETURNED
-    handover_resp = client.post(f"/api/matches/{match_id}/handover")
+    handover_resp = owner.post(f"/api/matches/{match_id}/handover")
     assert handover_resp.status_code == 200
     ho = handover_resp.json()
     assert ho["match_status"] == "RETURNED"
@@ -142,9 +141,9 @@ def test_full_end_to_end_workflow_offline(client):
     assert ho["found_status"] == "RETURNED"
 
     # Both owner and finder received handover notification
-    notes_after = client.get("/api/notifications", params={"contact": "jordan@campus.edu"}).json()
+    notes_after = owner.get("/api/notifications").json()
     assert any("RETURNED" in n["message"] for n in notes_after)
-    notes_finder = client.get("/api/notifications", params={"contact": "taylor@campus.edu"}).json()
+    notes_finder = finder.get("/api/notifications").json()
     assert any("RETURNED" in n["message"] for n in notes_finder)
 
 
@@ -160,6 +159,7 @@ def test_spa_served_and_item_filters(client):
     for asset in (
         "/static/styles.css",
         "/static/js/api.js",
+        "/static/js/auth.js",
         "/static/js/state.js",
         "/static/js/render.js",
         "/static/js/app.js",
@@ -173,8 +173,6 @@ def test_spa_served_and_item_filters(client):
             "description": "Lost blue HydroFlask insulated water bottle at gym",
             "location": "Campus Gym",
             "event_time": "2026-12-05T08:00:00Z",
-            "reporter_name": "Pat",
-            "reporter_contact": "pat@campus.edu",
         },
     )
     filtered = client.get("/api/items", params={"type": "lost", "category": "bottle", "q": "HydroFlask"})
@@ -183,34 +181,33 @@ def test_spa_served_and_item_filters(client):
     assert filtered.json()[0]["title"] == "Blue HydroFlask Bottle"
 
 
-def test_dashboard_endpoint_kpis_and_no_hidden_details(client):
-    client.post(
+def test_dashboard_endpoint_kpis_and_no_hidden_details(make_auth_client):
+    owner = make_auth_client("Sam", "sam@campus.edu", "SamPass123!")
+    finder = make_auth_client("Lee", "lee@campus.edu", "LeePass123!")
+
+    owner.post(
         "/api/lost",
         data={
             "title": "Silver MacBook Charger",
             "description": "Lost Apple USB-C laptop charger near library",
             "location": "Main Library",
             "event_time": "2026-12-06T09:00:00Z",
-            "reporter_name": "Sam",
-            "reporter_contact": "sam@campus.edu",
             "category": "electronics",
         },
     )
-    client.post(
+    finder.post(
         "/api/found",
         data={
             "title": "Apple USB-C Charger",
             "description": "Found white Apple MacBook charger at Main Library",
             "location": "Main Library",
             "event_time": "2026-12-06T10:00:00Z",
-            "reporter_name": "Lee",
-            "reporter_contact": "lee@campus.edu",
             "category": "electronics",
             "hidden_details": "initials: S.K. written on plug",
         },
     )
 
-    dash_owner = client.get("/api/dashboard", params={"contact": "sam@campus.edu"})
+    dash_owner = owner.get("/api/dashboard")
     assert dash_owner.status_code == 200
     data = dash_owner.json()
     assert data["kpis"]["active_reports"] == 1
@@ -220,7 +217,7 @@ def test_dashboard_endpoint_kpis_and_no_hidden_details(client):
     assert data["unread_count"] >= 1
     assert all("hidden_details" not in r for r in data["reports"])
 
-    dash_finder = client.get("/api/dashboard", params={"contact": "lee@campus.edu"})
+    dash_finder = finder.get("/api/dashboard")
     assert dash_finder.status_code == 200
     assert all("hidden_details" not in r for r in dash_finder.json()["reports"])
 

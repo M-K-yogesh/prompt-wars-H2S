@@ -1,10 +1,10 @@
-/* app.js — navigation, focus management, form validation, and event wiring */
+/* app.js — auth-gated SPA navigation, focus management, form validation, and event wiring */
 import * as api from "./api.js";
+import * as auth from "./auth.js";
 import {
   deriveDisplayNameAndInitials,
   invalidateCache,
-  loadSavedContact,
-  saveContact,
+  setUser,
   state,
 } from "./state.js";
 import {
@@ -27,13 +27,16 @@ const SECTION_TITLES = {
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
+const primaryNav = document.getElementById("primary-nav");
 const navButtons = Array.from(document.querySelectorAll(".nav-btn"));
 const sections = Array.from(document.querySelectorAll(".view-section"));
-const identityGate = document.getElementById("identity-gate");
-const switchUserBtn = document.getElementById("btn-switch-user");
+const authView = document.getElementById("auth-view");
+const logoutBtn = document.getElementById("btn-logout");
 const statusBanner = document.getElementById("status-banner");
 const errorBanner = document.getElementById("error-banner");
 const notifBadge = document.getElementById("notif-badge");
+
+let authMode = "login";
 
 function showBanner(type, message) {
   statusBanner.hidden = true;
@@ -87,6 +90,57 @@ function setFieldError(input, errorId, message) {
   }
 }
 
+function setAuthMode(mode) {
+  authMode = mode;
+  const isRegister = mode === "register";
+  const tabLogin = document.getElementById("tab-login");
+  const tabReg = document.getElementById("tab-register");
+  tabLogin.classList.toggle("is-active", !isRegister);
+  tabLogin.setAttribute("aria-selected", String(!isRegister));
+  tabReg.classList.toggle("is-active", isRegister);
+  tabReg.setAttribute("aria-selected", String(isRegister));
+
+  const nameField = document.getElementById("auth-name-field");
+  const nameInput = document.getElementById("auth-name");
+  nameField.hidden = !isRegister;
+  nameInput.required = isRegister;
+  if (isRegister) nameInput.setAttribute("aria-required", "true");
+  else nameInput.removeAttribute("aria-required");
+
+  const pwInput = document.getElementById("auth-password");
+  pwInput.setAttribute("autocomplete", isRegister ? "new-password" : "current-password");
+
+  const heading = document.getElementById("heading-auth");
+  heading.textContent = isRegister ? "Create your account" : "Log in to FindIt";
+  document.getElementById("btn-auth-submit").textContent = isRegister ? "Create account" : "Log in";
+  document.title = isRegister ? "FindIt — Create Account" : "FindIt — Log In";
+  document.getElementById("auth-error-summary").hidden = true;
+  heading.focus();
+}
+
+function showAuthView(expiredMessage = "") {
+  setUser(null);
+  primaryNav.hidden = true;
+  logoutBtn.hidden = true;
+  sections.forEach((s) => {
+    s.hidden = true;
+  });
+  authView.hidden = false;
+  updateBadge(0);
+  setAuthMode("login");
+  if (expiredMessage) {
+    showBanner("error", expiredMessage);
+  }
+}
+
+function showAppView(user) {
+  setUser(user);
+  authView.hidden = true;
+  primaryNav.hidden = false;
+  logoutBtn.hidden = false;
+  switchSection("dashboard");
+}
+
 function switchSection(sectionName) {
   state.activeSection = sectionName;
   clearBanners();
@@ -106,41 +160,20 @@ function switchSection(sectionName) {
   const heading = document.querySelector(`#section-${sectionName} h1`);
   if (heading) heading.focus();
 
-  if (!state.contact) return;
+  if (!state.user) return;
   if (sectionName === "dashboard") loadDashboard();
   else if (sectionName === "my-matches") loadMyMatchesSection();
   else if (sectionName === "notifications") loadNotificationsSection();
 }
 
-function applyIdentityUI() {
-  const hasUser = Boolean(state.contact);
-  identityGate.hidden = hasUser;
-  switchUserBtn.hidden = !hasUser;
-
-  if (!hasUser) {
-    sections.forEach((s) => {
-      s.hidden = true;
-    });
-    document.getElementById("heading-identity").focus();
-    return;
-  }
-
-  const lostContact = document.getElementById("lost-contact");
-  const foundContact = document.getElementById("found-contact");
-  if (lostContact && !lostContact.value) lostContact.value = state.contact;
-  if (foundContact && !foundContact.value) foundContact.value = state.contact;
-
-  switchSection(state.activeSection);
-}
-
 async function loadDashboard(force = false) {
-  if (!state.contact) return;
+  if (!state.user) return;
   try {
     if (!state.dashboard || force) {
-      state.dashboard = await api.fetchDashboard(state.contact);
+      state.dashboard = await api.fetchDashboard();
     }
     const dash = state.dashboard;
-    const { displayName, initials } = deriveDisplayNameAndInitials(dash.contact, dash.reports);
+    const { displayName, initials } = deriveDisplayNameAndInitials(state.user);
 
     document.getElementById("hero-avatar").textContent = initials;
     document.getElementById("heading-dashboard").textContent = `Welcome back, ${displayName}`;
@@ -285,10 +318,10 @@ async function handleConfirmPickup(matchId) {
 }
 
 async function loadNotificationsSection(force = false) {
-  if (!state.contact) return;
+  if (!state.user) return;
   try {
     if (!state.notifications || force) {
-      state.notifications = await api.fetchNotifications(state.contact);
+      state.notifications = await api.fetchNotifications();
     }
     const unread = state.notifications.filter((n) => !n.read).length;
     updateBadge(unread);
@@ -342,17 +375,20 @@ function wireImagePreview(inputId, previewId, errorId) {
 }
 
 function validateFormFields(form, fieldIds) {
+  let firstInvalid = null;
   let valid = true;
   fieldIds.forEach((id) => {
     const inp = document.getElementById(id);
     if (!inp) return;
     if (!inp.checkValidity()) {
       setFieldError(inp, `${id}-error`, inp.validationMessage || "This field is required.");
+      if (!firstInvalid) firstInvalid = inp;
       valid = false;
     } else {
       setFieldError(inp, `${id}-error`, "");
     }
   });
+  if (firstInvalid) firstInvalid.focus();
   return valid && form.checkValidity();
 }
 
@@ -374,8 +410,6 @@ async function handleReportSubmit(form, fieldIds, submitBtn, idleLabel, submitFn
   submitBtn.textContent = "Submitting…";
   try {
     const res = await submitFn(fd);
-    const contact = String(fd.get("reporter_contact") || "").trim();
-    if (contact && contact !== state.contact) saveContact(contact);
     invalidateCache();
 
     const resultBox = document.getElementById(resultId);
@@ -394,7 +428,81 @@ async function handleReportSubmit(form, fieldIds, submitBtn, idleLabel, submitFn
   }
 }
 
-// Event wiring
+// Auth event wiring
+document.getElementById("tab-login").addEventListener("click", () => setAuthMode("login"));
+document.getElementById("tab-register").addEventListener("click", () => setAuthMode("register"));
+
+document.getElementById("btn-toggle-pw").addEventListener("click", (e) => {
+  const pwInput = document.getElementById("auth-password");
+  const btn = e.currentTarget;
+  const showing = pwInput.type === "text";
+  pwInput.type = showing ? "password" : "text";
+  btn.textContent = showing ? "Show" : "Hide";
+  btn.setAttribute("aria-pressed", String(!showing));
+  btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+});
+
+document.getElementById("form-auth").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errSummary = document.getElementById("auth-error-summary");
+  errSummary.hidden = true;
+
+  const fields = authMode === "register" ? ["auth-name", "auth-email", "auth-password"] : ["auth-email", "auth-password"];
+  if (!validateFormFields(e.currentTarget, fields)) return;
+
+  const submitBtn = document.getElementById("btn-auth-submit");
+  const idleText = authMode === "register" ? "Create account" : "Log in";
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Please wait…";
+
+  try {
+    const email = document.getElementById("auth-email").value.trim();
+    const password = document.getElementById("auth-password").value;
+    const user =
+      authMode === "register"
+        ? await auth.register(document.getElementById("auth-name").value.trim(), email, password)
+        : await auth.login(email, password);
+    document.getElementById("auth-password").value = "";
+    showAppView(user);
+  } catch (err) {
+    errSummary.textContent = err.message;
+    errSummary.hidden = false;
+    errSummary.focus();
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = idleText;
+  }
+});
+
+document.getElementById("btn-demo-login").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const errSummary = document.getElementById("auth-error-summary");
+  errSummary.hidden = true;
+  btn.disabled = true;
+  btn.textContent = "Signing in…";
+  try {
+    const user = await auth.demoLogin();
+    showAppView(user);
+  } catch (err) {
+    errSummary.textContent = err.message;
+    errSummary.hidden = false;
+    errSummary.focus();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Try demo account";
+  }
+});
+
+logoutBtn.addEventListener("click", async () => {
+  try {
+    await auth.logout();
+  } catch (_) {
+    // Clear UI state regardless
+  }
+  showAuthView();
+});
+
+// App navigation & form wiring
 navButtons.forEach((btn) => {
   btn.addEventListener("click", () => switchSection(btn.dataset.section));
 });
@@ -404,23 +512,6 @@ document.getElementById("btn-hero-found").addEventListener("click", () => switch
 document.getElementById("btn-view-all-alerts").addEventListener("click", () => switchSection("notifications"));
 document.getElementById("btn-refresh-dashboard").addEventListener("click", () => loadDashboard(true));
 document.getElementById("btn-refresh-notifs").addEventListener("click", () => loadNotificationsSection(true));
-
-switchUserBtn.addEventListener("click", () => {
-  saveContact("");
-  applyIdentityUI();
-});
-
-document.getElementById("form-identity").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const inp = document.getElementById("identity-email");
-  if (!inp.checkValidity()) {
-    setFieldError(inp, "identity-error", inp.validationMessage || "Enter a valid email or handle.");
-    return;
-  }
-  setFieldError(inp, "identity-error", "");
-  saveContact(inp.value);
-  applyIdentityUI();
-});
 
 document.getElementById("lost-time").value = defaultLocalDatetime();
 document.getElementById("found-time").value = defaultLocalDatetime();
@@ -432,7 +523,7 @@ document.getElementById("form-lost").addEventListener("submit", (e) => {
   e.preventDefault();
   handleReportSubmit(
     e.currentTarget,
-    ["lost-title", "lost-category", "lost-description", "lost-location", "lost-time", "lost-name", "lost-contact"],
+    ["lost-title", "lost-category", "lost-description", "lost-location", "lost-time"],
     document.getElementById("btn-submit-lost"),
     "Submit Lost Report",
     api.submitLostReport,
@@ -445,7 +536,7 @@ document.getElementById("form-found").addEventListener("submit", (e) => {
   e.preventDefault();
   handleReportSubmit(
     e.currentTarget,
-    ["found-title", "found-category", "found-description", "found-hidden", "found-location", "found-time", "found-name", "found-contact", "found-image"],
+    ["found-title", "found-category", "found-description", "found-hidden", "found-location", "found-time", "found-image"],
     document.getElementById("btn-submit-found"),
     "Submit Found Report",
     api.submitFoundReport,
@@ -475,6 +566,10 @@ document.getElementById("form-start-verify").addEventListener("submit", (e) => {
   if (matchId) loadVerification(Number(matchId));
 });
 
+api.setUnauthorizedHandler(() => {
+  showAuthView("Your session expired. Please log in again.");
+});
+
 api
   .fetchHealth()
   .then((h) => {
@@ -485,5 +580,7 @@ api
     document.getElementById("ai-mode-badge").textContent = "Offline";
   });
 
-loadSavedContact();
-applyIdentityUI();
+auth
+  .getMe()
+  .then((user) => showAppView(user))
+  .catch(() => showAuthView());
