@@ -101,5 +101,5 @@ npm run deploy
 
 ## 8. Live Demo URL & Demo Login
 
-- **Live Demo URL:** *Pending `npm run deploy` — paste your `https://<project>.vercel.app` URL here after deploying.*
+- **Live Demo URL:** *Pending `npm run deploy` — paste your `https://findit-app-rho.vercel.app/` 
 - **Demo Account:** `demo@campus.edu` (use **Try demo account** on `/login`, or check console output from `npm run seed`).
